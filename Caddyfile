@@ -1,0 +1,4 @@
+map.c-20.net {
+    encode zstd gzip
+    reverse_proxy county-map:80
+}
