@@ -4,8 +4,27 @@ services:
       context: .
     image: travis-county-map:local
     container_name: travis-county-map
-    ports:
-      - "8080:80"
+    expose:
+      - "80"
     environment:
       MAPTILER_KEY: "${MAPTILER_KEY:?Set MAPTILER_KEY in .env}"
     restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    container_name: county-map-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - county-map
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
