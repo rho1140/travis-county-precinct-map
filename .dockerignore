@@ -1,1 +1,5 @@
-.git\n.env\n.DS_Store\n*.log\nREADME.md\n
+.git
+.env
+.DS_Store
+*.log
+README.md
