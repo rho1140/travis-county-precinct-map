@@ -1,0 +1,13 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Runtime-generated configuration
+config.js
+
+# macOS
+.DS_Store
+
+# Logs
+*.log

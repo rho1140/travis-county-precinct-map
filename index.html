@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Grab this code from here, https://leafletjs.com/download.html -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- Library to load the CSV file -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <!-- Runtime configuration generated when the container starts -->
+  <script src="config.js"></script>
+
+  <!-- County GeoJSON data -->
+  <script src="travis_county.js"></script>
+
+  <style>
+    #map {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      right: 0;
+    }
+
+    .precinct-label {
+      font-size: 12px;
+      font-weight: bold;
+      color: black;
+      background: none;
+      border: none;
+      box-shadow: none;
+      text-shadow: 1px 1px 2px white;
+      pointer-events: none;
+    }
+
+    .map-maintenance {
+      background: rgba(255, 255, 255, 0.85);
+      padding: 5px 8px;
+      font-size: 11px;
+      color: #333;
+      box-shadow: 0 0 5px rgba(0, 0, 0, 0.2);
+      border-radius: 3px;
+    }
+  </style>
+
+</head>
+
+<body>
+
+  <div id="map"></div>
+
+  <script>
+
+    // Ensure runtime configuration is present before requesting MapTiler tiles.
+    if (!window.APP_CONFIG || !window.APP_CONFIG.mapTilerKey) {
+      throw new Error('MapTiler key is missing. Set MAPTILER_KEY in your .env file.');
+    }
+
+    // Initialize the map
+    var map = L.map('map').setView([30.292242, -97.721990], 11);
+
+    L.tileLayer('https://api.maptiler.com/maps/openstreetmap/{z}/{x}/{y}.jpg?key=' + encodeURIComponent(window.APP_CONFIG.mapTilerKey), {
+      attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>',
+    }).addTo(map);
+
+
+    // Map maintenance information
+    var maintenanceControl = L.control({ position: 'bottomleft' });
+
+    maintenanceControl.onAdd = function () {
+      var div = L.DomUtil.create('div', 'map-maintenance');
+
+      div.innerHTML =
+        '<strong>Maintained by Lucian Villasenor, P424</strong><br>';
+
+      return div;
+    };
+
+    maintenanceControl.addTo(map);
+
+
+    // 1. Load and parse the CSV
+    Papa.parse("travis_data.csv", {
+      download: true,
+      header: true,
+
+      complete: function(results) {
+
+        var csvData = results.data;
+
+
+        // 2. Create a lookup object
+        // Key = precinct number
+        var precinctLookup = {};
+
+        csvData.forEach(function(row) {
+
+          var precinctNumber = parseInt(row["Precinct Number"], 10);
+
+          if (!isNaN(precinctNumber)) {
+            precinctLookup[precinctNumber] = row;
+          }
+
+        });
+
+
+        // Colors for each Super Precinct
+        var superPrecinctColors = {
+
+          "Duros": "#e6194B",
+          "Tenebra": "#3cb44b",
+          "East Talaveris": "#ffe119",
+          "Bacchus": "#4363d8",
+          "Praedis Zeta": "#f58231",
+          "Demeter": "#911eb4",
+          "Bastion": "#42d4f4",
+          "Charadon": "#f032e6",
+          "Bethesba": "#bfef45",
+          "Mitre North": "#800000",
+          "Fourth Quadrant": "#469990",
+          "North Solar": "#4363d8",
+          "Spicewood Springs": "#9A6324",
+          "Westlake Eanes": "#800000",
+          "Western Tenebra": "#aaffc3",
+          "Boras Minor": "#808000",
+          "UT": "#000075",
+          "Pyrus Reach": "#42d4f4",
+          "Far South Central": "#4363d8",
+          "Riverside": "#42d4f4",
+          "South East": "#f58231",
+          "Far Northwest": "#469990",
+          "Far South Central & South East": "#e6194B"
+
+        };
+
+
+        // Function that determines the normal
+        // appearance of a precinct
+        function getPrecinctStyle(feature) {
+
+          var precinctNumber = parseInt(feature.properties.PREC, 10);
+          var csv = precinctLookup[precinctNumber];
+
+
+          // Determine whether the precinct has a chair
+          var chairName = csv && csv["Precinct Chair Name"]
+            ? csv["Precinct Chair Name"].trim()
+            : "";
+
+          var hasChair = chairName !== "";
+
+
+          // Determine the Super Precinct
+          var superPrecinct = csv && csv["Super Precinct Name"]
+            ? csv["Super Precinct Name"].trim()
+            : "";
+
+
+          // Get the color assigned to the Super Precinct
+          var fillColor = superPrecinctColors[superPrecinct] || "#ffffff";
+
+
+          return {
+
+            color: "#000000",
+            weight: 1,
+
+            fillColor: fillColor,
+
+            // Chair = stronger color
+            // Vacant = lighter color
+            fillOpacity: hasChair ? 0.40 : 0.18
+
+          };
+
+        }
+
+
+        // 3. Add GeoJSON to the map
+        var traviscountyLayer = L.geoJSON(traviscountydata, {
+
+          // Apply the normal precinct style
+          style: getPrecinctStyle,
+
+
+          onEachFeature: function (feature, layer) {
+
+            // Attach matching CSV data
+            var precinctNumber = parseInt(feature.properties.PREC, 10);
+
+            var csvMatch = precinctLookup[precinctNumber];
+
+            feature.properties.csv = csvMatch || {};
+
+
+            // Show precinct number as a tooltip
+            layer.bindTooltip(`${precinctNumber}`, {
+
+              permanent: true,
+              direction: "center",
+              className: "precinct-label"
+
+            });
+
+
+            // Hover and click behavior
+            layer.on({
+
+              // When mouse enters precinct
+              mouseover: function (e) {
+
+                e.target.setStyle({
+
+                  // Keep the Super Precinct color
+                  // but make it more visible
+                  fillOpacity: 0.60
+
+                });
+
+              },
+
+
+              // When mouse leaves precinct
+              mouseout: function (e) {
+
+                // Restore the normal style
+                e.target.setStyle(
+                  getPrecinctStyle(e.target.feature)
+                );
+
+              },
+
+
+              // When precinct is clicked
+              click: function (e) {
+
+                var props = feature.properties;
+
+                var csv = props.csv;
+
+
+                var popupContent =
+                  "<strong>Precinct " +
+                  precinctNumber +
+                  "</strong>";
+
+
+                if (csv && Object.keys(csv).length) {
+
+                  popupContent +=
+                    "<br><strong>Chair:</strong> " +
+                    (csv["Precinct Chair Name"] || "Vacant");
+
+
+                  popupContent +=
+                    "<br><strong>Super Precinct:</strong> " +
+                    (csv["Super Precinct Name"] || "N/A");
+
+                }
+
+                else {
+
+                  popupContent +=
+                    "<br><em>No data found</em>";
+
+                }
+
+
+                layer
+                  .bindPopup(popupContent)
+                  .openPopup();
+
+              }
+
+            });
+
+          }
+
+        }).addTo(map);
+
+      }
+
+    });
+
+  </script>
+
+</body>
+</html>

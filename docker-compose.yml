@@ -1,0 +1,11 @@
+services:
+  county-map:
+    build:
+      context: .
+    image: travis-county-map:local
+    container_name: travis-county-map
+    ports:
+      - "8080:80"
+    environment:
+      MAPTILER_KEY: "${MAPTILER_KEY:?Set MAPTILER_KEY in .env}"
+    restart: unless-stopped
