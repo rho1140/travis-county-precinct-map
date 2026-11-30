@@ -10,21 +10,6 @@ services:
       MAPTILER_KEY: "${MAPTILER_KEY:?Set MAPTILER_KEY in .env}"
     restart: unless-stopped
 
-  caddy:
-    image: caddy:2
-    container_name: county-map-caddy
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - county-map
-    restart: unless-stopped
-
   cloudflared:
     image: cloudflare/cloudflared:latest
     container_name: county-map-cloudflared
@@ -32,7 +17,3 @@ services:
     depends_on:
       - county-map
     restart: unless-stopped
-
-volumes:
-  caddy_data:
-  caddy_config:
